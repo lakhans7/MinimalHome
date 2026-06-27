@@ -15,13 +15,7 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#000000"
       },
-      "edgeToEdgeEnabled": true,
-      "intentFilters": [
-        {
-          "action": "MAIN",
-          "category": ["HOME", "DEFAULT", "LAUNCHER"]
-        }
-      ]
+      "edgeToEdgeEnabled": true
     },
     "web": {
       "bundler": "metro",
@@ -38,7 +32,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#000000"
         }
-      ]
+      ],
+      "./plugins/with-home-launcher-intent.js"
     ],
     "experiments": {
       "typedRoutes": true

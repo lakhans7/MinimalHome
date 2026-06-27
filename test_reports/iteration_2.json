@@ -1,0 +1,23 @@
+{
+  "summary": "BUG FIX VERIFIED: Ran `npx expo prebuild --platform android --clean --no-install` in /app/frontend (exit 0). Inspected the generated /app/frontend/android/app/src/main/AndroidManifest.xml — the .MainActivity now contains TWO MAIN intent filters: (1) the default Expo one with category LAUNCHER, and (2) the custom-plugin-injected one with category HOME + DEFAULT. The exact line in the manifest is `<category android:name=\"android.intent.category.HOME\"/>` inside the .MainActivity block. This is the manifest the APK will be built from, so Android will detect Minimal Pro as a Home launcher and offer it in the Default Home App picker. The generated /app/frontend/android folder was cleaned up after verification. Plugin file exists at /app/frontend/plugins/with-home-launcher-intent.js and is correctly registered in /app/frontend/app.json under expo.plugins. UI smoke test on https://minimal-launcher-20.preview.emergentagent.com (mobile viewport 375x667) confirms zero regressions: launcher-home, launcher-time, launcher-date, launcher-battery, app-list, open-manage, open-lock, open-settings all visible on home; lock-time, ctrl-wifi, ctrl-data, reminder-input, reminder-add all work on lock; theme-light, theme-dark, focus-enabled-toggle, open-home-picker all work in settings; custom-add-button and 15 preset-toggle-* elements all render in manage. Backend testing not applicable (pure AsyncStorage app).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Plugin /app/frontend/plugins/with-home-launcher-intent.js is idempotent (hasHomeIntent guard) — safe to re-run prebuild.",
+    "AndroidManifest.xml after prebuild contains the exact expected structure: MAIN+LAUNCHER filter (default) AND MAIN+HOME+DEFAULT filter (plugin-injected) on .MainActivity."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a", "frontend": "100%"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The Android launcher detection bug is fixed via a custom Expo config plugin. To re-verify, run `cd /app/frontend && npx expo prebuild --platform android --clean --no-install` and grep for `android.intent.category.HOME` in /app/frontend/android/app/src/main/AndroidManifest.xml — it must appear inside an <intent-filter> nested within the .MainActivity <activity> block alongside category DEFAULT and action MAIN. Always rm -rf the android/ folder afterward (it is gitignored / transient). Default theme is dark; preview at https://minimal-launcher-20.preview.emergentagent.com.",
+  "rca_of_issue": "Root cause: Expo SDK 54's app.json `android.intentFilters` field does not reliably emit the HOME category onto MainActivity, so the APK shipped without `<category android:name=\"android.intent.category.HOME\"/>` on the launcher activity, causing Android's PackageManager.queryIntentActivities for ACTION_MAIN+CATEGORY_HOME to not include the app, hence it never appeared in the Default Home App picker. Fix: a custom config plugin (`plugins/with-home-launcher-intent.js`) uses `withAndroidManifest` + `AndroidConfig.Manifest.getMainActivityOrThrow` to push an additional intent-filter (MAIN action + HOME & DEFAULT categories) into the MainActivity at prebuild time. Verified by running prebuild and reading the generated AndroidManifest.xml — the HOME intent-filter is present. Reproduction (pre-fix): build APK with only app.json intentFilters → install → Settings → Apps → Default apps → Home app → Minimal Pro not listed. Mitigation (post-fix): re-build APK from EAS; the plugin runs during prebuild and injects the filter unconditionally."
+}
