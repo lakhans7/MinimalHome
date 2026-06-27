@@ -1,0 +1,165 @@
+{
+  "app_name": "Minimal Pro Launcher",
+  "personality": "5 Brutalist Mobile",
+  "personality_one_liner": "A stark, distraction-free, typography-led utility that treats the phone as a pure operational surface, stripping away icons and chrome.",
+  "color": {
+    "light": {
+      "surface": "#FFFFFF",
+      "onSurface": "#000000",
+      "surfaceSecondary": "#F5F5F5",
+      "onSurfaceSecondary": "#1C1C1E",
+      "surfaceTertiary": "#E5E5EA",
+      "onSurfaceTertiary": "#000000",
+      "surfaceInverse": "#000000",
+      "onSurfaceInverse": "#FFFFFF",
+      "brand": "#000000",
+      "brandPrimary": "#000000",
+      "onBrandPrimary": "#FFFFFF",
+      "brandSecondary": "#8E8E93",
+      "onBrandSecondary": "#FFFFFF",
+      "brandTertiary": "#E5E5EA",
+      "onBrandTertiary": "#000000",
+      "success": "#34C759",
+      "onSuccess": "#FFFFFF",
+      "warning": "#FF9500",
+      "onWarning": "#000000",
+      "error": "#FF3B30",
+      "onError": "#FFFFFF",
+      "info": "#000000",
+      "onInfo": "#FFFFFF",
+      "border": "#E5E5EA",
+      "borderStrong": "#000000",
+      "divider": "#E5E5EA"
+    },
+    "dark": {
+      "surface": "#000000",
+      "onSurface": "#FFFFFF",
+      "surfaceSecondary": "#121212",
+      "onSurfaceSecondary": "#E5E5EA",
+      "surfaceTertiary": "#1C1C1E",
+      "onSurfaceTertiary": "#FFFFFF",
+      "surfaceInverse": "#FFFFFF",
+      "onSurfaceInverse": "#000000",
+      "brand": "#FFFFFF",
+      "brandPrimary": "#FFFFFF",
+      "onBrandPrimary": "#000000",
+      "brandSecondary": "#8E8E93",
+      "onBrandSecondary": "#000000",
+      "brandTertiary": "#2C2C2E",
+      "onBrandTertiary": "#FFFFFF",
+      "success": "#30D158",
+      "onSuccess": "#000000",
+      "warning": "#FF9F0A",
+      "onWarning": "#000000",
+      "error": "#FF453A",
+      "onError": "#000000",
+      "info": "#FFFFFF",
+      "onInfo": "#000000",
+      "border": "#2C2C2E",
+      "borderStrong": "#FFFFFF",
+      "divider": "#2C2C2E"
+    }
+  },
+  "typography": {
+    "displayFontFamily": "Space Grotesk",
+    "textFontFamily": "JetBrains Mono",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24,
+      "3xl": 48
+    }
+  },
+  "spacing": {
+    "rule": "Visible spacing systems. Hard alignment. Deliberate visual tension over soft centering.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 0,
+    "md": 0,
+    "lg": 0,
+    "pill": 0
+  },
+  "shadow_tier": 0,
+  "navigation": "stack_only",
+  "icon_set": "Feather",
+  "glassmorphism": {
+    "enabled": false,
+    "do's": ["Do not use blur or glass effects in this Brutalist app."],
+    "dont's": ["Never use blur. Rely on stark contrast and solid blocks of color or stark borders."]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "None",
+      "android": "None",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "None",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Launcher Home",
+      "purpose": "A hyper-minimalist home screen serving as the device launcher.",
+      "states": {
+        "loading": "No spinner, just black/white screen until fonts and list load.",
+        "empty": "Should theoretically never be empty, but if no apps selected, show oversized mono text 'NO APPS SELECTED' + primary 'SETUP' button.",
+        "error": "Mono error text block at top + 'RELOAD' button."
+      },
+      "layout": "Top section: Oversized Time (3xl+, Space Grotesk) pushed to the top left or center-left, with Date and Battery % below it in mono (sm). If Focus Mode is active, a sharp, hard-bordered rectangle pill (brandPrimary) appears next to the Date saying 'FOCUS' in inverted text. Below Header: A generous 3xl gap. The main content is a single-column, left-aligned FlatList of app names using Space Grotesk (xl or 2xl). No app icons. The list is linear, simple, and scrollable. At the very bottom: A hard-edged search/settings icon button or a simple mono text link 'SETTINGS' anchoring the right bottom edge."
+    },
+    {
+      "name": "Manage Apps",
+      "purpose": "Select which apps appear on the Launcher and add custom links/deep links.",
+      "states": {
+        "loading": "Mono 'LOADING CATALOG...' in center.",
+        "empty": "Abstract geometric empty state (if user wiped all presets) + 'ADD CUSTOM APP' button.",
+        "error": "Error block + Retry."
+      },
+      "layout": "Header: 'MANAGE APPS' in oversized Space Grotesk, thick 2pt bottom border underneath. Content: Scrollable list of predefined professional apps (Phone, Messages, Camera, Teams, Slack, etc.). Each row features the App Name (left) and a Brutalist square toggle or heavy bordered checkbox (right). No soft iOS switches. Below the preset list: A 'CUSTOM ENTRY' section with two stark text inputs (Name, Deep Link) with thick 1.5pt bottom borders (no full boxes) and a heavy, sharp-edged 'ADD' button (color flip interaction)."
+    },
+    {
+      "name": "Settings",
+      "purpose": "Configure Theme, Focus Mode hours, and access Manage Apps.",
+      "states": {
+        "loading": "Standard stark text loading.",
+        "empty": "N/A",
+        "error": "Standard stark text error."
+      },
+      "layout": "List-based structure but treated like a stark settings manifest. 'SETTINGS' header. Sections are divided by thick (2pt) horizontal dividers. Section 1: 'APPEARANCE' - Theme toggle (Light/Dark). Section 2: 'FOCUS MODE' - Master toggle. If ON, exposes mono-styled Time Pickers for Start/End hours. Section 3: 'LAUNCHER' - Link to Manage Apps screen. Interactions are mechanical: instant color flips, raw toggles, stark selection highlights."
+    }
+  ],
+  "images": {
+    "manage_apps_empty": {
+      "url": "https://images.unsplash.com/photo-1619857121838-997e82345250?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NzR8MHwxfHNlYXJjaHwxfHxnZW9tZXRyaWMlMjBtaW5pbWFsJTIwYXJjaGl0ZWN0dXJlfGVufDB8fHxibGFja19hbmRfd2hpdGV8MTc4MjU1OTU5Mnww&ixlib=rb-4.1.0&q=85",
+      "alt": "Abstract minimal geometric structure for empty state"
+    },
+    "home_wallpaper": {
+      "url": "https://images.pexels.com/photos/1939485/pexels-photo-1939485.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "dark": "https://images.pexels.com/photos/36013164/pexels-photo-36013164.png?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Minimalist textured background (optional, app can default to solid black/white)"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the 5 Brutalist Mobile personality. Zero border radius across all components (buttons, input fields, toggles, layout containers must be sharp rectangles).",
+    "Do not use default React Native switches. Build custom stark, mechanical toggles using sharp squares or hard color-flip buttons.",
+    "Typography is the UI. Make the home screen time oversized and app names highly legible. App names are pure text, zero icons next to them.",
+    "Borders should be used aggressively for structural hierarchy. Use `borderStrong` with 1.5pt or 2pt width for interactive elements, dividers, and focus rings.",
+    "Theme support is a core feature (user choice 2). Ensure all surface and text tokens dynamically respond to the Dark/Light toggle. In dark mode, rely on pure black #000000 rather than raised grays, per brutalist/minimal OS guidelines.",
+    "Focus Mode (user choice 3): Implement logic so that when the focus toggle is ON and the current time is within the defined window, only core apps remain visible on the Launcher screen. The UI should display a sharp 'FOCUS' mono label when active.",
+    "Use AsyncStorage for saving the selected apps, custom links, and focus mode configurations.",
+    "Do not use glassmorphism or blur effects anywhere. This is a solid, mechanical, high-contrast interface.",
+    "To handle 'Launcher' functionality practically in Expo: Build it as a standard app that visually mimics a home screen. Tapping an app name should fire `Linking.openURL(deepLink)` or `IntentLauncher` (if native Android build). Ensure proper error handling if a deep link fails."
+  ]
+}
