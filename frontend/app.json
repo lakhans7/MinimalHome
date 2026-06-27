@@ -8,7 +8,6 @@
     "scheme": "minimalpro",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "platforms": ["android", "web"],
     "android": {
       "package": "com.minimalpro.launcher",
       "adaptiveIcon": {
