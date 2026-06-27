@@ -1,6 +1,8 @@
 import { useRouter } from "expo-router";
 import React from "react";
+import * as IntentLauncher from "expo-intent-launcher";
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -42,6 +44,23 @@ export default function SettingsScreen() {
   const cycleEnd = () => {
     const next = (settings.focusEndHour + 1) % 24;
     setFocusHours(settings.focusStartHour, next);
+  };
+
+  const openHomeAppPicker = async () => {
+    if (Platform.OS !== "android") return;
+    try {
+      await IntentLauncher.startActivityAsync(
+        IntentLauncher.ActivityAction.HOME_SETTINGS
+      );
+    } catch {
+      try {
+        await IntentLauncher.startActivityAsync(
+          IntentLauncher.ActivityAction.SETTINGS
+        );
+      } catch {
+        /* ignore */
+      }
+    }
   };
 
   const themeOption = (
@@ -315,7 +334,11 @@ export default function SettingsScreen() {
           </Text>
         </Pressable>
         <Divider colors={colors} />
-        <View style={styles.linkRow}>
+        <Pressable
+          testID="open-home-picker"
+          onPress={openHomeAppPicker}
+          style={styles.linkRow}
+        >
           <Text
             style={{
               fontFamily: fonts.display,
@@ -327,7 +350,18 @@ export default function SettingsScreen() {
           >
             Set as default launcher
           </Text>
-        </View>
+          <Text
+            style={{
+              fontFamily: fonts.mono,
+              fontSize: fontSize.sm,
+              color: colors.onSurface,
+              letterSpacing: 2,
+              fontWeight: "700",
+            }}
+          >
+            →
+          </Text>
+        </Pressable>
         <Text
           style={{
             fontFamily: fonts.mono,
@@ -338,8 +372,8 @@ export default function SettingsScreen() {
             marginBottom: spacing.lg,
           }}
         >
-          AFTER BUILDING THE APK, ANDROID WILL ASK WHICH LAUNCHER TO USE WHEN
-          YOU PRESS HOME.
+          OPENS ANDROID&apos;S DEFAULT HOME APP PICKER. WORKS AFTER YOU INSTALL THE
+          APK BUILT FROM THIS APP — IN EXPO GO IT JUST OPENS GENERIC SETTINGS.
         </Text>
 
         <View style={{ height: spacing.xl }} />

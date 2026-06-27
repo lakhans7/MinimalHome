@@ -116,19 +116,27 @@ export default function Launcher() {
 
       {/* Header */}
       <View style={styles.header}>
-        <Text
-          testID="launcher-time"
-          style={{
-            fontFamily: fonts.display,
-            fontSize: fontSize.display,
-            fontWeight: "800",
-            color: colors.onSurface,
-            letterSpacing: -2,
-            lineHeight: fontSize.display + 4,
-          }}
+        <Pressable
+          testID="launcher-time-press"
+          onPress={() => router.push("/lock")}
+          onLongPress={() => router.push("/lock")}
+          delayLongPress={350}
+          hitSlop={8}
         >
-          {timeStr}
-        </Text>
+          <Text
+            testID="launcher-time"
+            style={{
+              fontFamily: fonts.display,
+              fontSize: fontSize.display,
+              fontWeight: "800",
+              color: colors.onSurface,
+              letterSpacing: -2,
+              lineHeight: fontSize.display + 4,
+            }}
+          >
+            {timeStr}
+          </Text>
+        </Pressable>
         <View style={styles.metaRow}>
           <Text
             testID="launcher-date"
@@ -313,6 +321,23 @@ export default function Launcher() {
             }}
           >
             APPS ({visibleApps.length})
+          </Text>
+        </Pressable>
+        <Pressable
+          testID="open-lock"
+          onPress={() => router.push("/lock")}
+          hitSlop={12}
+        >
+          <Text
+            style={{
+              fontFamily: fonts.mono,
+              fontSize: fontSize.sm,
+              letterSpacing: 2,
+              color: colors.onSurface,
+              fontWeight: "700",
+            }}
+          >
+            LOCK
           </Text>
         </Pressable>
         <Pressable

@@ -20,9 +20,16 @@ type Settings = {
   focusEndHour: number; // 0-23
 };
 
+export type Reminder = {
+  id: string;
+  text: string;
+  createdAt: number;
+};
+
 type PersistedState = {
   apps: AppEntry[];
   settings: Settings;
+  reminders: Reminder[];
 };
 
 const DEFAULT_STATE: PersistedState = {
@@ -33,6 +40,7 @@ const DEFAULT_STATE: PersistedState = {
     focusStartHour: 9,
     focusEndHour: 18,
   },
+  reminders: [],
 };
 
 type LauncherContextValue = {
@@ -43,6 +51,7 @@ type LauncherContextValue = {
   colors: Palette;
   focusActiveNow: boolean;
   visibleApps: AppEntry[];
+  reminders: Reminder[];
   toggleApp: (id: string) => void;
   addCustomApp: (name: string, scheme: string) => void;
   removeApp: (id: string) => void;
@@ -50,6 +59,9 @@ type LauncherContextValue = {
   setThemeMode: (mode: Settings["themeMode"]) => void;
   setFocusEnabled: (val: boolean) => void;
   setFocusHours: (start: number, end: number) => void;
+  addReminder: (text: string) => void;
+  removeReminder: (id: string) => void;
+  clearReminders: () => void;
   resetAll: () => void;
 };
 
@@ -91,6 +103,7 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
           setState({
             apps: merged,
             settings: { ...DEFAULT_STATE.settings, ...parsed.settings },
+            reminders: parsed.reminders ?? [],
           });
         }
       } catch {
@@ -193,6 +206,29 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
     setState(DEFAULT_STATE);
   }, []);
 
+  const addReminder = useCallback((text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    setState((s) => ({
+      ...s,
+      reminders: [
+        { id: `rem-${Date.now()}`, text: trimmed, createdAt: Date.now() },
+        ...s.reminders,
+      ],
+    }));
+  }, []);
+
+  const removeReminder = useCallback((id: string) => {
+    setState((s) => ({
+      ...s,
+      reminders: s.reminders.filter((r) => r.id !== id),
+    }));
+  }, []);
+
+  const clearReminders = useCallback(() => {
+    setState((s) => ({ ...s, reminders: [] }));
+  }, []);
+
   const value: LauncherContextValue = {
     hydrated,
     apps: state.apps,
@@ -201,6 +237,7 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
     colors,
     focusActiveNow,
     visibleApps,
+    reminders: state.reminders,
     toggleApp,
     addCustomApp,
     removeApp,
@@ -208,6 +245,9 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
     setThemeMode,
     setFocusEnabled,
     setFocusHours,
+    addReminder,
+    removeReminder,
+    clearReminders,
     resetAll,
   };
 

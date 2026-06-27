@@ -14,12 +14,21 @@ APK is generated from the platform's Publish flow.
 
 ## Screens
 1. **Launcher Home (`/`)** — Oversized clock, date · battery, optional FOCUS
-   pill, single-column text app list, footer with `APPS (n)` and
-   `SETTINGS →` links.
+   pill, single-column text app list, footer with `APPS (n)`, `LOCK`, and
+   `SETTINGS →` links. Tapping the clock also opens Lock Mode.
 2. **Manage Apps (`/manage`)** — Toggle each preset on/off, mark essential vs
    non-essential, add custom entry (name + scheme/url), delete custom entries.
 3. **Settings (`/settings`)** — Theme (Light/Dark/Auto), Focus Mode toggle +
    Start/End hour cycler, link to Manage Apps, Reset to defaults.
+4. **Lock Mode (`/lock`)** — Distraction-free overlay screen:
+   - Giant 128pt clock + full date
+   - "Control Panel" with two large buttons: **Wi-Fi** opens
+     `ACTION_WIFI_SETTINGS` intent, **Data** opens
+     `ACTION_DATA_USAGE_SETTINGS` (falls back to Wireless Settings → app
+     settings). On iOS / web both fall back to `Linking.openSettings()`.
+   - **Notifications** stream — user-typed reminders, persisted in
+     AsyncStorage; tap ✕ to dismiss.
+   - `EXIT ↑` returns to the launcher.
 
 ## Behavior
 - Tapping an app row calls `Linking.openURL(scheme)`; on failure tries
@@ -33,6 +42,17 @@ APK is generated from the platform's Publish flow.
 - All state persists in AsyncStorage under `minimal-launcher/state/v1`.
 - Battery % comes from `expo-battery`; falls back to `BAT —` if unavailable
   (e.g. web preview).
+
+## Out of scope (Android platform limits — not Expo)
+- **Replacing the OS lock screen:** Google removed this API in Android 5.0.
+  No third-party launcher (Nova included) can do this. Our `/lock` route is
+  an in-app dashboard the user can leave open; it's not the OS lockscreen.
+- **Replacing the notification shade / Quick Settings panel:** Owned by
+  SystemUI; not replaceable. We provide an in-app "Control Panel" with
+  Wi-Fi / Data shortcuts that jump to the corresponding OS Settings page.
+- **Reading other apps' notifications** for the lock-mode stream requires
+  `NotificationListenerService` (native Android only). Today we use
+  user-typed reminders.
 
 ## Out of scope (Expo Go limitation)
 - True home-button replacement at OS level requires native Android
