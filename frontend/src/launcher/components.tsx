@@ -94,7 +94,7 @@ export function BrutalToggle({
   return (
     <Pressable
       testID={testID}
-      onPress={() => !disabled && onChange(!value)}
+      onPress={() => onChange(!value)}
       hitSlop={12}
       style={{
         width: 28,
@@ -256,8 +256,8 @@ export function DialPicker({
           height: size,
           alignItems: "center",
           justifyContent: "center",
+          pointerEvents: "none",
         }}
-        pointerEvents="none"
       >
         <Text
           testID={`${testIDPrefix}-value`}
