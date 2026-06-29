@@ -1,0 +1,40 @@
+{
+  "summary": "Full frontend regression of the Minimal Pro Launcher UI/UX refactor on https://minimal-launcher-20.preview.emergentagent.com (390x844 viewport). 11/11 specified flows verified; 1 minor behavioral gap and 1 RN deprecation warning surfaced. HOME: launcher-time/date/battery, app-list, all 4 stat cards (stat-screen/focus/break/pickups), and footer (open-manage/open-break/open-lock/open-settings) all render. focus-pill & break-pill correctly hidden initially. Tapping app-row-phone 3× incremented app-count-phone from 'opened 0×' to 'opened 3×'. LOCK default: lock-time, lock-date, ctrl-wifi, ctrl-data, reminder-input, reminder-add, open-focus-dial all present; reminder add+row+delete works. FOCUS DIAL: focus-dial-root + opt-30/60/90 render, focus-dial-value default=30, updates to 60/90 on tap. Starting focus with 60 enters ACTIVE: focus-countdown shows '60:00' decrementing to '59:56' after 3.5s; focus-stop and focus-dnd visible; focus-pill appears on home; focus-stop returns lock to default and clears focus-pill. BREAK: open-break shows 'CHOOSE DURATION' heading + break-dial-root + opt-30/60/90 + break-start; selecting 90 then starting reveals break-active with break-countdown, break-show-apps, break-stop. break-show-apps reveals break-apps-panel with 12 break-app-* rows + break-mini-timer; break-apps-back returns to countdown; break-stop returns to setup. Scripted mouse swipe did NOT trigger PanResponder (expected — documented limitation on web). MANAGE: header reads 'ALLOWED APPS', no 'ESSENTIAL/CUSTOM/PRODUCTIVITY' text. manage-count format 'X / 15 SELECTED'. 25 preset-toggle-*/preset-row-* rendered. custom-name-input/custom-link-input/custom-add-button absent. Enabling to 15 caps successfully; disabling one drops to 14 and re-enables selection. SETTINGS: theme-light/dark/system, open-manage-from-settings, open-home-picker, reset-stats-button, reset-button all visible; focus-enabled-toggle/focus-start-button/focus-end-button absent; theme switching works. PERSISTENCE: focus countdown '30:00' before reload → '29:56' after reload (continues counting using startedAt+durationMs, plus reminders/open-counts/toggles survive).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "manage.tsx + components.tsx (BrutalToggle)",
+        "issue": "When 15/15 cap is reached, tapping a disabled (off, atCap) toggle does NOT display manage-error. Spec says 'attempting a 16th toggle should display manage-error text'. Current BrutalToggle short-circuits onPress when disabled=true, so toggleApp is never invoked and the MAX-15 error is never surfaced. The cap-greying visual cue works, but the error feedback is silent. Reference: /app/frontend/src/launcher/components.tsx:97 (onPress={() => !disabled && onChange(!value)}) and /app/frontend/app/manage.tsx:142 (disabled={atCap}).",
+        "testID": "manage-error",
+        "priority": "MEDIUM"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {
+        "component": "DialPicker (components.tsx)",
+        "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents'. The center-readout View uses pointerEvents=\"none\" as a prop instead of style. Reference: /app/frontend/src/launcher/components.tsx:260."
+      }
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Fix MAX-15 error surfacing: either (a) keep BrutalToggle tappable when atCap and let toggleApp return the reason (preferred — onPress fires, store returns ok:false + reason, manage.tsx already sets the error), or (b) intercept the at-cap tap in manage.tsx onPress to setError manually before the toggle's disabled guard runs. Simplest fix: in components.tsx BrutalToggle, change onPress to always call onChange — let the parent's toggleApp decide based on store rules.",
+    "Migrate DialPicker pointerEvents prop to style.pointerEvents in /app/frontend/src/launcher/components.tsx:260 to silence the RN deprecation warning (cosmetic)."
+  ],
+  "critical_code_review_comments": [
+    "store.tsx focus/break auto-expiry correctly accumulates duration into stats and clears the active session via the now-tick effect — verified.",
+    "Persisted activeFocus uses startedAt+durationMs so countdown survives reload — verified empirically (30:00 → 29:56 across reload).",
+    "manage.tsx correctly hides custom-add UI; presets.ts ships 25 apps and MAX_ALLOWED_APPS=15 — matches spec.",
+    "PanResponder swipe in break.tsx is correctly wired for native but is unreachable from scripted mouse events on web — this is expected; fallback break-show-apps button works."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a", "frontend": "~95% (1 medium UX bug: missing manage-error on 16th tap)"},
+  "seed_data_creation": "None — localStorage cleared at start of run; test data (1 reminder 'Buy milk', 3 phone opens) ephemeral.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All major flows pass on https://minimal-launcher-20.preview.emergentagent.com (mobile 390x844). Open issue: manage-error never displays because BrutalToggle's disabled-guard swallows the onPress before toggleApp can return the cap reason. To re-verify after fix: navigate to /manage, enable apps until manage-count reads '15 / 15 SELECTED', then tap any greyed (off) preset-toggle — expect manage-error testID to appear with text 'MAX 15 APPS ALLOWED. DESELECT ONE FIRST.' Default storage key 'minimal-launcher/state/v2'. Default theme dark. Scripted swipe-right on break-active will not trigger PanResponder on web — use break-show-apps button instead.",
+  "rca_of_issue": "Bug: tapping a 16th toggle while at cap displays no error. RCA: components.tsx BrutalToggle line 97 has `onPress={() => !disabled && onChange(!value)}`. manage.tsx passes disabled={atCap} (atCap = !a.enabled && enabledCount >= 15). When user taps an off-toggle at cap, the short-circuit prevents onChange from firing, so toggleApp is never called, so the store's cap-check (which returns { ok:false, reason:'MAX 15 APPS ALLOWED…' }) is never reached, so manage.tsx's setError is never called. Reproduction: enable 15 apps in /manage → tap any unselected preset-toggle → nothing visually changes and no manage-error appears. Mitigation: remove the disabled short-circuit in BrutalToggle (always fire onPress) OR keep BrutalToggle disabled but in manage.tsx detect at-cap on the row's parent Pressable and call setError directly. Preferred: let the store be the single source of truth — change BrutalToggle to always call onChange and rely on toggleApp's returned reason."
+}

@@ -12,8 +12,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { StatCard } from "@/src/launcher/components";
 import { AppEntry } from "@/src/launcher/presets";
-import { useLauncher } from "@/src/launcher/store";
+import { formatDurationShort, useLauncher } from "@/src/launcher/store";
 import { fonts, fontSize, spacing } from "@/src/launcher/theme";
 
 function format2(n: number) {
@@ -54,7 +55,6 @@ function useBattery() {
 }
 
 async function openApp(app: AppEntry) {
-  // Try the deep-link scheme first; if it fails, try the http fallback.
   const targets = [app.scheme, app.fallback].filter(
     (v): v is string => !!v && v.length > 0
   );
@@ -63,7 +63,7 @@ async function openApp(app: AppEntry) {
       await Linking.openURL(url);
       return;
     } catch {
-      // continue to next
+      /* try next */
     }
   }
 }
@@ -74,9 +74,11 @@ export default function Launcher() {
   const {
     hydrated,
     colors,
-    visibleApps,
-    focusActiveNow,
-    settings,
+    enabledApps,
+    incrementOpenCount,
+    stats,
+    activeFocus,
+    activeBreak,
   } = useLauncher();
   const now = useClock();
   const battery = useBattery();
@@ -94,10 +96,13 @@ export default function Launcher() {
     [now]
   );
 
+  const onAppPress = (app: AppEntry) => {
+    incrementOpenCount(app.id);
+    openApp(app);
+  };
+
   if (!hydrated) {
-    return (
-      <View style={[styles.root, { backgroundColor: colors.surface }]} />
-    );
+    return <View style={[styles.root, { backgroundColor: colors.surface }]} />;
   }
 
   return (
@@ -172,7 +177,7 @@ export default function Launcher() {
             {battery === null ? "BAT —" : `BAT ${Math.round(battery * 100)}%`}
           </Text>
 
-          {focusActiveNow ? (
+          {activeFocus ? (
             <View
               testID="focus-pill"
               style={{
@@ -195,18 +200,42 @@ export default function Launcher() {
               </Text>
             </View>
           ) : null}
+          {activeBreak ? (
+            <View
+              testID="break-pill"
+              style={{
+                marginLeft: spacing.sm,
+                paddingHorizontal: spacing.sm,
+                paddingVertical: 2,
+                borderWidth: 2,
+                borderColor: colors.borderStrong,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: fonts.mono,
+                  fontSize: fontSize.sm,
+                  letterSpacing: 2,
+                  color: colors.onSurface,
+                  fontWeight: "700",
+                }}
+              >
+                BREAK
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
 
       {/* App list */}
       <FlatList
         testID="app-list"
-        style={{ flex: 1, marginTop: spacing.xxxl }}
+        style={{ flex: 1, marginTop: spacing.xl }}
         contentContainerStyle={{
           paddingHorizontal: spacing.xl,
-          paddingBottom: spacing.xxl,
+          paddingBottom: spacing.lg,
         }}
-        data={visibleApps}
+        data={enabledApps}
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
@@ -221,9 +250,7 @@ export default function Launcher() {
                 textTransform: "uppercase",
               }}
             >
-              {settings.focusEnabled && focusActiveNow
-                ? "Focus active.\nNon-essential\napps hidden."
-                : "No apps selected.\nTap setup."}
+              No apps selected.{"\n"}Tap setup.
             </Text>
             <Pressable
               testID="launcher-empty-setup"
@@ -253,12 +280,12 @@ export default function Launcher() {
             </Pressable>
           </View>
         }
-        renderItem={({ item, index }) => (
+        renderItem={({ item }) => (
           <Pressable
             testID={`app-row-${item.id}`}
-            onPress={() => openApp(item)}
+            onPress={() => onAppPress(item)}
             style={({ pressed }) => ({
-              paddingVertical: spacing.md,
+              paddingVertical: spacing.sm,
               opacity: pressed ? 0.5 : 1,
             })}
           >
@@ -272,10 +299,10 @@ export default function Launcher() {
               <Text
                 style={{
                   fontFamily: fonts.display,
-                  fontSize: fontSize.xxl,
+                  fontSize: fontSize.xl,
                   fontWeight: "800",
                   color: colors.onSurface,
-                  letterSpacing: 0.5,
+                  letterSpacing: 0.3,
                   textTransform: "lowercase",
                   flex: 1,
                 }}
@@ -283,27 +310,63 @@ export default function Launcher() {
                 {item.name}
               </Text>
               <Text
+                testID={`app-count-${item.id}`}
                 style={{
                   fontFamily: fonts.mono,
                   fontSize: fontSize.sm,
                   color: colors.muted,
-                  letterSpacing: 2,
+                  letterSpacing: 1.5,
                 }}
               >
-                {format2(index + 1)}
+                opened {item.openCount}×
               </Text>
             </View>
           </Pressable>
         )}
       />
 
-      {/* Bottom row: SETTINGS + MANAGE */}
+      {/* Dashboard */}
+      <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.md }}>
+        <View
+          testID="dashboard"
+          style={{ flexDirection: "row", gap: spacing.sm }}
+        >
+          <StatCard
+            testID="stat-screen"
+            label="SCREEN TIME"
+            value={formatDurationShort(stats.screenTimeMs)}
+            colors={colors}
+          />
+          <StatCard
+            testID="stat-focus"
+            label="FOCUS"
+            value={formatDurationShort(stats.focusTotalMs)}
+            colors={colors}
+          />
+        </View>
+        <View
+          style={{ flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm }}
+        >
+          <StatCard
+            testID="stat-break"
+            label="BREAK"
+            value={formatDurationShort(stats.breakTotalMs)}
+            colors={colors}
+          />
+          <StatCard
+            testID="stat-pickups"
+            label="PICKUPS"
+            value={`${stats.pickups}`}
+            colors={colors}
+          />
+        </View>
+      </View>
+
+      {/* Footer actions */}
       <View
         style={[
           styles.footer,
-          {
-            borderTopColor: colors.borderStrong,
-          },
+          { borderTopColor: colors.borderStrong },
         ]}
       >
         <Pressable
@@ -320,7 +383,24 @@ export default function Launcher() {
               fontWeight: "700",
             }}
           >
-            APPS ({visibleApps.length})
+            APPS
+          </Text>
+        </Pressable>
+        <Pressable
+          testID="open-break"
+          onPress={() => router.push("/break")}
+          hitSlop={12}
+        >
+          <Text
+            style={{
+              fontFamily: fonts.mono,
+              fontSize: fontSize.sm,
+              letterSpacing: 2,
+              color: colors.onSurface,
+              fontWeight: "700",
+            }}
+          >
+            BREAK
           </Text>
         </Pressable>
         <Pressable
@@ -363,13 +443,8 @@ export default function Launcher() {
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    paddingHorizontal: 0,
-  },
-  header: {
-    paddingHorizontal: spacing.xl,
-  },
+  root: { flex: 1 },
+  header: { paddingHorizontal: spacing.xl },
   metaRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -383,6 +458,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.md,
     borderTopWidth: 2,
-    marginTop: spacing.sm,
+    marginTop: spacing.md,
   },
 });

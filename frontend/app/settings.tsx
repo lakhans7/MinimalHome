@@ -1,6 +1,6 @@
+import * as IntentLauncher from "expo-intent-launcher";
 import { useRouter } from "expo-router";
 import React from "react";
-import * as IntentLauncher from "expo-intent-launcher";
 import {
   Platform,
   Pressable,
@@ -11,18 +11,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import {
-  BrutalToggle,
-  Divider,
-  HardButton,
-  SectionLabel,
-} from "@/src/launcher/components";
-import { useLauncher } from "@/src/launcher/store";
+import { Divider, HardButton, SectionLabel } from "@/src/launcher/components";
+import { formatDurationShort, useLauncher } from "@/src/launcher/store";
 import { fonts, fontSize, spacing } from "@/src/launcher/theme";
-
-function format2(n: number) {
-  return n < 10 ? `0${n}` : `${n}`;
-}
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -31,20 +22,10 @@ export default function SettingsScreen() {
     colors,
     settings,
     setThemeMode,
-    setFocusEnabled,
-    setFocusHours,
     resetAll,
-    focusActiveNow,
+    resetStats,
+    stats,
   } = useLauncher();
-
-  const cycleStart = () => {
-    const next = (settings.focusStartHour + 1) % 24;
-    setFocusHours(next, settings.focusEndHour);
-  };
-  const cycleEnd = () => {
-    const next = (settings.focusEndHour + 1) % 24;
-    setFocusHours(settings.focusStartHour, next);
-  };
 
   const openHomeAppPicker = async () => {
     if (Platform.OS !== "android") return;
@@ -58,7 +39,7 @@ export default function SettingsScreen() {
           IntentLauncher.ActivityAction.SETTINGS
         );
       } catch {
-        /* ignore */
+        /* */
       }
     }
   };
@@ -66,7 +47,8 @@ export default function SettingsScreen() {
   const themeOption = (
     mode: "system" | "light" | "dark",
     label: string,
-    id: string
+    id: string,
+    isLast?: boolean
   ) => {
     const active = settings.themeMode === mode;
     return (
@@ -81,7 +63,7 @@ export default function SettingsScreen() {
           borderWidth: 2,
           borderColor: colors.borderStrong,
           backgroundColor: active ? colors.brandPrimary : "transparent",
-          marginRight: spacing.sm,
+          marginRight: isLast ? 0 : spacing.sm,
         }}
       >
         <Text
@@ -156,154 +138,14 @@ export default function SettingsScreen() {
         <View style={{ flexDirection: "row" }}>
           {themeOption("light", "Light", "theme-light")}
           {themeOption("dark", "Dark", "theme-dark")}
-          <View style={{ marginRight: -spacing.sm }}>
-            {themeOption("system", "Auto", "theme-system")}
-          </View>
+          {themeOption("system", "Auto", "theme-system", true)}
         </View>
 
         <View style={{ height: spacing.xl }} />
         <Divider colors={colors} thick />
         <View style={{ height: spacing.xl }} />
 
-        {/* FOCUS MODE */}
-        <SectionLabel colors={colors}>Focus Mode</SectionLabel>
-        <View style={styles.row}>
-          <View style={{ flex: 1, paddingRight: spacing.lg }}>
-            <Text
-              style={{
-                fontFamily: fonts.display,
-                fontSize: fontSize.xl,
-                fontWeight: "800",
-                color: colors.onSurface,
-                textTransform: "lowercase",
-              }}
-            >
-              Enable focus
-            </Text>
-            <Text
-              style={{
-                fontFamily: fonts.mono,
-                fontSize: fontSize.sm,
-                color: colors.muted,
-                letterSpacing: 1.5,
-                marginTop: 2,
-              }}
-            >
-              HIDES NON-ESSENTIAL APPS DURING WORK HOURS.
-            </Text>
-          </View>
-          <BrutalToggle
-            testID="focus-enabled-toggle"
-            value={settings.focusEnabled}
-            onChange={setFocusEnabled}
-            colors={colors}
-          />
-        </View>
-
-        {settings.focusEnabled ? (
-          <View style={{ marginTop: spacing.lg }}>
-            <View style={{ flexDirection: "row", gap: spacing.md }}>
-              <Pressable
-                testID="focus-start-button"
-                onPress={cycleStart}
-                style={{
-                  flex: 1,
-                  borderWidth: 2,
-                  borderColor: colors.borderStrong,
-                  paddingVertical: spacing.md,
-                  paddingHorizontal: spacing.lg,
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: fonts.mono,
-                    fontSize: fontSize.sm,
-                    letterSpacing: 2,
-                    color: colors.muted,
-                  }}
-                >
-                  START
-                </Text>
-                <Text
-                  style={{
-                    fontFamily: fonts.display,
-                    fontSize: fontSize.xxl,
-                    fontWeight: "800",
-                    color: colors.onSurface,
-                    marginTop: 2,
-                  }}
-                >
-                  {format2(settings.focusStartHour)}:00
-                </Text>
-              </Pressable>
-              <Pressable
-                testID="focus-end-button"
-                onPress={cycleEnd}
-                style={{
-                  flex: 1,
-                  borderWidth: 2,
-                  borderColor: colors.borderStrong,
-                  paddingVertical: spacing.md,
-                  paddingHorizontal: spacing.lg,
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: fonts.mono,
-                    fontSize: fontSize.sm,
-                    letterSpacing: 2,
-                    color: colors.muted,
-                  }}
-                >
-                  END
-                </Text>
-                <Text
-                  style={{
-                    fontFamily: fonts.display,
-                    fontSize: fontSize.xxl,
-                    fontWeight: "800",
-                    color: colors.onSurface,
-                    marginTop: 2,
-                  }}
-                >
-                  {format2(settings.focusEndHour)}:00
-                </Text>
-              </Pressable>
-            </View>
-            <Text
-              testID="focus-status"
-              style={{
-                fontFamily: fonts.mono,
-                fontSize: fontSize.sm,
-                color: focusActiveNow ? colors.onSurface : colors.muted,
-                letterSpacing: 1.5,
-                marginTop: spacing.md,
-                fontWeight: focusActiveNow ? "700" : "400",
-              }}
-            >
-              {focusActiveNow
-                ? "● FOCUS ACTIVE NOW"
-                : "○ FOCUS INACTIVE (OUTSIDE WINDOW)"}
-            </Text>
-            <Text
-              style={{
-                fontFamily: fonts.mono,
-                fontSize: fontSize.sm,
-                color: colors.muted,
-                letterSpacing: 1.5,
-                marginTop: spacing.sm,
-              }}
-            >
-              TAP A CARD TO CYCLE +1 HOUR.
-            </Text>
-          </View>
-        ) : null}
-
-        <View style={{ height: spacing.xl }} />
-        <Divider colors={colors} thick />
-        <View style={{ height: spacing.xl }} />
-
-        {/* LAUNCHER */}
+        {/* ALLOWED APPS LINK */}
         <SectionLabel colors={colors}>Launcher</SectionLabel>
         <Pressable
           testID="open-manage-from-settings"
@@ -319,7 +161,7 @@ export default function SettingsScreen() {
               textTransform: "lowercase",
             }}
           >
-            Manage apps
+            Allowed apps
           </Text>
           <Text
             style={{
@@ -372,14 +214,64 @@ export default function SettingsScreen() {
             marginBottom: spacing.lg,
           }}
         >
-          OPENS ANDROID&apos;S DEFAULT HOME APP PICKER. WORKS AFTER YOU INSTALL THE
-          APK BUILT FROM THIS APP — IN EXPO GO IT JUST OPENS GENERIC SETTINGS.
+          OPENS ANDROID&apos;S DEFAULT HOME APP PICKER (POST-APK INSTALL).
         </Text>
 
         <View style={{ height: spacing.xl }} />
+        <Divider colors={colors} thick />
+        <View style={{ height: spacing.xl }} />
+
+        {/* STATS */}
+        <SectionLabel colors={colors}>Statistics</SectionLabel>
+        <View style={styles.statRow}>
+          <Text style={[styles.statLabel, { color: colors.muted }]}>
+            SCREEN TIME
+          </Text>
+          <Text style={[styles.statValue, { color: colors.onSurface }]}>
+            {formatDurationShort(stats.screenTimeMs)}
+          </Text>
+        </View>
+        <View style={styles.statRow}>
+          <Text style={[styles.statLabel, { color: colors.muted }]}>
+            FOCUS TIME
+          </Text>
+          <Text style={[styles.statValue, { color: colors.onSurface }]}>
+            {formatDurationShort(stats.focusTotalMs)}
+          </Text>
+        </View>
+        <View style={styles.statRow}>
+          <Text style={[styles.statLabel, { color: colors.muted }]}>
+            BREAK TIME
+          </Text>
+          <Text style={[styles.statValue, { color: colors.onSurface }]}>
+            {formatDurationShort(stats.breakTotalMs)}
+          </Text>
+        </View>
+        <View style={styles.statRow}>
+          <Text style={[styles.statLabel, { color: colors.muted }]}>
+            PICKUPS
+          </Text>
+          <Text style={[styles.statValue, { color: colors.onSurface }]}>
+            {stats.pickups}
+          </Text>
+        </View>
+        <View style={{ height: spacing.lg }} />
+        <HardButton
+          testID="reset-stats-button"
+          label="Reset statistics"
+          colors={colors}
+          variant="outline"
+          onPress={resetStats}
+          small
+        />
+
+        <View style={{ height: spacing.xl }} />
+        <Divider colors={colors} thick />
+        <View style={{ height: spacing.xl }} />
+
         <HardButton
           testID="reset-button"
-          label="Reset to defaults"
+          label="Reset everything"
           colors={colors}
           variant="danger"
           onPress={resetAll}
@@ -395,7 +287,7 @@ export default function SettingsScreen() {
             textAlign: "center",
           }}
         >
-          MINIMAL PRO LAUNCHER · v1.0
+          MINIMAL PRO LAUNCHER · v1.1
         </Text>
       </ScrollView>
     </View>
@@ -408,16 +300,26 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.lg,
     borderBottomWidth: 2,
   },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: spacing.sm,
-  },
   linkRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingVertical: spacing.md,
+  },
+  statRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    paddingVertical: spacing.sm,
+  },
+  statLabel: {
+    fontFamily: fonts.mono,
+    fontSize: fontSize.sm,
+    letterSpacing: 2,
+  },
+  statValue: {
+    fontFamily: fonts.display,
+    fontSize: fontSize.xl,
+    fontWeight: "800",
   },
 });
