@@ -37,7 +37,14 @@ export const palette = {
   },
 } as const;
 
-export type Palette = (typeof palette)["light"];
+// Widened to `string` per key rather than `(typeof palette)["light"]`: the
+// latter locks every field to the light theme's exact literal hex values
+// (`palette` is `as const`), so `dark`'s own literals (e.g. surface:
+// "#000000" vs light's "#FFFFFF") fail to type-check as a Palette even
+// though they're the same shape — and any `colors.foo === "#000000"` check
+// against a `Palette`-typed value gets flagged as an impossible comparison
+// even when `colors` is genuinely the dark palette at runtime.
+export type Palette = { readonly [K in keyof (typeof palette)["light"]]: string };
 
 export const spacing = {
   xs: 4,

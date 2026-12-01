@@ -10,16 +10,22 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BrutalToggle, Divider, SectionLabel } from "@/src/launcher/components";
+import { ESSENTIAL_IDS, isEssential } from "@/src/launcher/presets";
 import { useLauncher } from "@/src/launcher/store";
 import { fonts, fontSize, spacing } from "@/src/launcher/theme";
 
 export default function AllowedApps() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { colors, apps, toggleApp, maxAllowedApps } = useLauncher();
+  const { colors, apps, toggleApp, maxAllowedApps, selectedCount } =
+    useLauncher();
   const [error, setError] = useState<string | null>(null);
 
-  const enabledCount = apps.filter((a) => a.enabled).length;
+  // Essentials are always-on and pinned; everything else is user-selectable.
+  const essentials = ESSENTIAL_IDS.map((id) =>
+    apps.find((a) => a.id === id)
+  ).filter((a): a is NonNullable<typeof a> => !!a);
+  const selectable = apps.filter((a) => !isEssential(a.id));
 
   const onToggle = (id: string) => {
     setError(null);
@@ -75,12 +81,12 @@ export default function AllowedApps() {
             fontFamily: fonts.mono,
             fontSize: fontSize.sm,
             letterSpacing: 2,
-            color: enabledCount >= maxAllowedApps ? colors.error : colors.muted,
+            color: selectedCount >= maxAllowedApps ? colors.error : colors.muted,
             marginTop: spacing.sm,
             fontWeight: "700",
           }}
         >
-          {enabledCount} / {maxAllowedApps} SELECTED
+          {selectedCount} / {maxAllowedApps} SELECTED
         </Text>
         {error ? (
           <Text
@@ -107,38 +113,62 @@ export default function AllowedApps() {
           paddingBottom: insets.bottom + spacing.xxxl,
         }}
       >
-        <SectionLabel colors={colors}>Installed apps</SectionLabel>
+        {/* Always-on essentials */}
+        <SectionLabel colors={colors}>Essential · always on</SectionLabel>
+        <View style={{ marginBottom: spacing.xl }}>
+          {essentials.map((a, i) => (
+            <View key={a.id}>
+              {i !== 0 ? <Divider colors={colors} /> : null}
+              <View style={styles.row} testID={`preset-row-${a.id}`}>
+                <Text
+                  style={{
+                    flex: 1,
+                    fontFamily: fonts.display,
+                    fontSize: fontSize.xl,
+                    fontWeight: "800",
+                    color: colors.onSurface,
+                    textTransform: "lowercase",
+                  }}
+                >
+                  {a.name}
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: fonts.mono,
+                    fontSize: fontSize.sm,
+                    letterSpacing: 1.5,
+                    color: colors.muted,
+                    fontWeight: "700",
+                  }}
+                >
+                  PINNED
+                </Text>
+              </View>
+            </View>
+          ))}
+        </View>
+
+        {/* Selectable apps */}
+        <SectionLabel colors={colors}>Optional · up to {maxAllowedApps}</SectionLabel>
         <View>
-          {apps.map((a, i) => {
-            const atCap = !a.enabled && enabledCount >= maxAllowedApps;
+          {selectable.map((a, i) => {
+            const atCap = !a.enabled && selectedCount >= maxAllowedApps;
             return (
               <View key={a.id}>
                 {i !== 0 ? <Divider colors={colors} /> : null}
                 <View style={styles.row} testID={`preset-row-${a.id}`}>
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={{
-                        fontFamily: fonts.display,
-                        fontSize: fontSize.xl,
-                        fontWeight: "800",
-                        color: atCap ? colors.muted : colors.onSurface,
-                        textTransform: "lowercase",
-                      }}
-                    >
-                      {a.name}
-                    </Text>
-                    <Text
-                      style={{
-                        fontFamily: fonts.mono,
-                        fontSize: fontSize.sm,
-                        letterSpacing: 1.5,
-                        color: colors.muted,
-                        marginTop: 2,
-                      }}
-                    >
-                      opened {a.openCount}× · {a.scheme}
-                    </Text>
-                  </View>
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontFamily: fonts.display,
+                      fontSize: fontSize.xl,
+                      fontWeight: "800",
+                      color: atCap ? colors.muted : colors.onSurface,
+                      textTransform: "lowercase",
+                    }}
+                  >
+                    {a.name}
+                  </Text>
                   <BrutalToggle
                     testID={`preset-toggle-${a.id}`}
                     value={a.enabled}

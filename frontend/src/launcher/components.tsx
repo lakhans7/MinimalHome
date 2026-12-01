@@ -1,6 +1,9 @@
-import React from "react";
+import React, { useMemo, useRef } from "react";
 import {
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -185,143 +188,188 @@ export function SectionLabel({
   );
 }
 
+const WHEEL_ITEM_HEIGHT = 56;
+const WHEEL_VISIBLE = 5; // odd number — keeps the selection centered
+
 /**
- * DialPicker — three duration options arranged on a brutalist circular dial.
- * Tap a slot to select. Center shows the active value.
+ * WheelPicker — a vertical, scrollable "roller" for choosing a duration in
+ * minutes. The value sitting inside the center band is the selected one;
+ * scroll (or tap a row) to change it. Snaps to each item.
  */
-export function DialPicker({
-  options,
+export function WheelPicker({
+  min = 5,
+  max = 120,
+  step = 5,
   value,
   onChange,
   colors,
-  size = 240,
-  testIDPrefix = "dial",
+  testIDPrefix = "wheel",
 }: {
-  options: number[]; // 3 values, e.g. [30, 60, 90]
+  min?: number;
+  max?: number;
+  step?: number;
   value: number;
   onChange: (v: number) => void;
   colors: Palette;
-  size?: number;
   testIDPrefix?: string;
 }) {
-  const r = size / 2;
-  const slotSize = 64;
+  const items = useMemo(() => {
+    const arr: number[] = [];
+    for (let v = min; v <= max; v += step) arr.push(v);
+    return arr;
+  }, [min, max, step]);
 
-  // Position the three options around the circle: top, bottom-right, bottom-left.
-  const angles = [-Math.PI / 2, Math.PI / 6, (Math.PI * 5) / 6];
-  const ringR = r - slotSize / 2 - 4;
+  const scrollRef = useRef<ScrollView>(null);
+  const padding = (WHEEL_ITEM_HEIGHT * (WHEEL_VISIBLE - 1)) / 2;
+  const selectedIndex = Math.max(0, items.indexOf(value));
+
+  // Position the wheel on the current value at first mount.
+  React.useEffect(() => {
+    const id = setTimeout(() => {
+      scrollRef.current?.scrollTo({
+        y: selectedIndex * WHEEL_ITEM_HEIGHT,
+        animated: false,
+      });
+    }, 0);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    const idx = Math.min(
+      items.length - 1,
+      Math.max(0, Math.round(y / WHEEL_ITEM_HEIGHT))
+    );
+    const next = items[idx];
+    if (next !== value) onChange(next);
+  };
 
   return (
     <View
       testID={`${testIDPrefix}-root`}
-      style={{
-        width: size,
-        height: size,
-        alignSelf: "center",
-        position: "relative",
-      }}
+      style={{ height: WHEEL_ITEM_HEIGHT * WHEEL_VISIBLE, alignSelf: "stretch" }}
     >
-      {/* Ring */}
+      {/* Center selection band */}
       <View
         style={{
           position: "absolute",
           left: 0,
-          top: 0,
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          borderWidth: 2,
+          right: 0,
+          top: padding,
+          height: WHEEL_ITEM_HEIGHT,
+          borderTopWidth: 2,
+          borderBottomWidth: 2,
           borderColor: colors.borderStrong,
+          pointerEvents: "none",
         }}
       />
-      <View
+      <ScrollView
+        ref={scrollRef}
+        showsVerticalScrollIndicator={false}
+        snapToInterval={WHEEL_ITEM_HEIGHT}
+        decelerationRate="fast"
+        onMomentumScrollEnd={settle}
+        onScrollEndDrag={settle}
+        contentContainerStyle={{ paddingVertical: padding }}
+      >
+        {items.map((opt) => {
+          const active = opt === value;
+          return (
+            <Pressable
+              key={opt}
+              testID={`${testIDPrefix}-opt-${opt}`}
+              onPress={() => {
+                onChange(opt);
+                scrollRef.current?.scrollTo({
+                  y: items.indexOf(opt) * WHEEL_ITEM_HEIGHT,
+                  animated: true,
+                });
+              }}
+              style={{
+                height: WHEEL_ITEM_HEIGHT,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: fonts.display,
+                  fontSize: active ? 44 : 26,
+                  fontWeight: "800",
+                  letterSpacing: -1,
+                  color: active ? colors.onSurface : colors.muted,
+                  opacity: active ? 1 : 0.45,
+                }}
+              >
+                {opt}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {/* MIN unit label, pinned next to the selection band */}
+      <Text
         style={{
           position: "absolute",
-          left: slotSize / 2,
-          top: slotSize / 2,
-          width: size - slotSize,
-          height: size - slotSize,
-          borderRadius: (size - slotSize) / 2,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
-        }}
-      />
-      {/* Center readout */}
-      <View
-        style={{
-          position: "absolute",
-          left: 0,
-          top: 0,
-          width: size,
-          height: size,
-          alignItems: "center",
-          justifyContent: "center",
+          right: spacing.lg,
+          top: padding + WHEEL_ITEM_HEIGHT / 2 - 8,
+          fontFamily: fonts.mono,
+          fontSize: fontSize.sm,
+          letterSpacing: 3,
+          color: colors.muted,
           pointerEvents: "none",
         }}
       >
-        <Text
-          testID={`${testIDPrefix}-value`}
-          style={{
-            fontFamily: fonts.display,
-            fontSize: 64,
-            fontWeight: "800",
-            color: colors.onSurface,
-            letterSpacing: -2,
-          }}
-        >
-          {value}
-        </Text>
-        <Text
-          style={{
-            fontFamily: fonts.mono,
-            fontSize: fontSize.sm,
-            letterSpacing: 3,
-            color: colors.muted,
-            marginTop: -4,
-          }}
-        >
-          MIN
-        </Text>
-      </View>
+        MIN
+      </Text>
+    </View>
+  );
+}
 
-      {/* Slots */}
-      {options.map((opt, i) => {
-        const a = angles[i] ?? 0;
-        const cx = r + ringR * Math.cos(a) - slotSize / 2;
-        const cy = r + ringR * Math.sin(a) - slotSize / 2;
-        const active = value === opt;
-        return (
-          <Pressable
-            key={opt}
-            testID={`${testIDPrefix}-opt-${opt}`}
-            onPress={() => onChange(opt)}
-            style={{
-              position: "absolute",
-              left: cx,
-              top: cy,
-              width: slotSize,
-              height: slotSize,
-              borderRadius: slotSize / 2,
-              borderWidth: 2,
-              borderColor: colors.borderStrong,
-              backgroundColor: active ? colors.brandPrimary : colors.surface,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text
-              style={{
-                fontFamily: fonts.display,
-                fontSize: fontSize.xl,
-                fontWeight: "800",
-                color: active ? colors.onBrandPrimary : colors.onSurface,
-              }}
-            >
-              {opt}
-            </Text>
-          </Pressable>
-        );
-      })}
+/**
+ * StatInline — a single compact stat (value over a tiny label) used to lay
+ * the dashboard out as one borderless row. Minimal, no boxes.
+ */
+export function StatInline({
+  label,
+  value,
+  colors,
+  testID,
+}: {
+  label: string;
+  value: string;
+  colors: Palette;
+  testID?: string;
+}) {
+  return (
+    <View testID={testID} style={{ flex: 1, alignItems: "center" }}>
+      <Text
+        style={{
+          fontFamily: fonts.display,
+          fontSize: fontSize.xl,
+          fontWeight: "800",
+          color: colors.onSurface,
+          letterSpacing: -0.5,
+        }}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
+        {value}
+      </Text>
+      <Text
+        style={{
+          fontFamily: fonts.mono,
+          fontSize: 10,
+          letterSpacing: 1,
+          color: colors.muted,
+          marginTop: 2,
+          textAlign: "center",
+        }}
+        numberOfLines={2}
+      >
+        {label}
+      </Text>
     </View>
   );
 }

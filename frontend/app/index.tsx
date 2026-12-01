@@ -1,9 +1,9 @@
 import * as Battery from "expo-battery";
-import * as Linking from "expo-linking";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  BackHandler,
   FlatList,
   Pressable,
   StyleSheet,
@@ -12,10 +12,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { StatCard } from "@/src/launcher/components";
+import { StatInline } from "@/src/launcher/components";
 import { AppEntry } from "@/src/launcher/presets";
 import { formatDurationShort, useLauncher } from "@/src/launcher/store";
 import { fonts, fontSize, spacing } from "@/src/launcher/theme";
+import { openLauncherApp } from "@/src/utils/open-app";
 
 function format2(n: number) {
   return n < 10 ? `0${n}` : `${n}`;
@@ -55,17 +56,7 @@ function useBattery() {
 }
 
 async function openApp(app: AppEntry) {
-  const targets = [app.scheme, app.fallback].filter(
-    (v): v is string => !!v && v.length > 0
-  );
-  for (const url of targets) {
-    try {
-      await Linking.openURL(url);
-      return;
-    } catch {
-      /* try next */
-    }
-  }
+  await openLauncherApp(app);
 }
 
 export default function Launcher() {
@@ -82,6 +73,18 @@ export default function Launcher() {
   } = useLauncher();
   const now = useClock();
   const battery = useBattery();
+
+  // The home screen is the root — the hardware back button should do nothing
+  // here (a launcher has nowhere to go "back" to). We register this ONLY while
+  // the home screen is focused, so back continues to work normally on every
+  // other screen (settings, break, etc.). BackHandler listeners are global, so
+  // a plain useEffect here would swallow back presses app-wide.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+      return () => sub.remove();
+    }, [])
+  );
 
   const timeStr = `${format2(now.getHours())}:${format2(now.getMinutes())}`;
   const dateStr = useMemo(
@@ -318,51 +321,38 @@ export default function Launcher() {
                   letterSpacing: 1.5,
                 }}
               >
-                opened {item.openCount}×
+                {item.openCount}
               </Text>
             </View>
           </Pressable>
         )}
       />
 
-      {/* Dashboard */}
-      <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.md }}>
-        <View
-          testID="dashboard"
-          style={{ flexDirection: "row", gap: spacing.sm }}
-        >
-          <StatCard
-            testID="stat-screen"
-            label="SCREEN TIME"
-            value={formatDurationShort(stats.screenTimeMs)}
-            colors={colors}
-          />
-          <StatCard
-            testID="stat-focus"
-            label="FOCUS"
-            value={formatDurationShort(stats.focusTotalMs)}
-            colors={colors}
-          />
-        </View>
-        <View
-          style={{ flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm }}
-        >
-          <StatCard
-            testID="stat-break"
-            label="BREAK"
-            value={formatDurationShort(stats.breakTotalMs)}
-            colors={colors}
-          />
-          <StatCard
-            testID="stat-pickups"
-            label="PICKUPS"
-            value={`${stats.pickups}`}
-            colors={colors}
-          />
-        </View>
+      {/* Dashboard — single minimal row */}
+      <View
+        testID="dashboard"
+        style={{
+          flexDirection: "row",
+          paddingHorizontal: spacing.xl,
+          marginTop: spacing.md,
+        }}
+      >
+        <StatInline
+          testID="stat-focus"
+          label="FOCUS"
+          value={formatDurationShort(stats.focusTotalMs)}
+          colors={colors}
+        />
+        <StatInline
+          testID="stat-break"
+          label="BREAK"
+          value={formatDurationShort(stats.breakTotalMs)}
+          colors={colors}
+        />
       </View>
 
-      {/* Footer actions */}
+      {/* Footer actions — BREAK (left, red) · FOCUS (center) · SETTINGS (right).
+          Three equal-width cells so FOCUS sits visually centered. */}
       <View
         style={[
           styles.footer,
@@ -370,33 +360,17 @@ export default function Launcher() {
         ]}
       >
         <Pressable
-          testID="open-manage"
-          onPress={() => router.push("/manage")}
-          hitSlop={12}
-        >
-          <Text
-            style={{
-              fontFamily: fonts.mono,
-              fontSize: fontSize.sm,
-              letterSpacing: 2,
-              color: colors.onSurface,
-              fontWeight: "700",
-            }}
-          >
-            APPS
-          </Text>
-        </Pressable>
-        <Pressable
           testID="open-break"
           onPress={() => router.push("/break")}
           hitSlop={12}
+          style={{ flex: 1, alignItems: "flex-start" }}
         >
           <Text
             style={{
               fontFamily: fonts.mono,
               fontSize: fontSize.sm,
               letterSpacing: 2,
-              color: colors.onSurface,
+              color: colors.error,
               fontWeight: "700",
             }}
           >
@@ -404,9 +378,10 @@ export default function Launcher() {
           </Text>
         </Pressable>
         <Pressable
-          testID="open-lock"
-          onPress={() => router.push("/lock")}
+          testID="open-focus"
+          onPress={() => router.push("/focus")}
           hitSlop={12}
+          style={{ flex: 1, alignItems: "center" }}
         >
           <Text
             style={{
@@ -417,13 +392,14 @@ export default function Launcher() {
               fontWeight: "700",
             }}
           >
-            LOCK
+            FOCUS
           </Text>
         </Pressable>
         <Pressable
           testID="open-settings"
           onPress={() => router.push("/settings")}
           hitSlop={12}
+          style={{ flex: 1, alignItems: "flex-end" }}
         >
           <Text
             style={{
@@ -434,7 +410,7 @@ export default function Launcher() {
               fontWeight: "700",
             }}
           >
-            SETTINGS →
+            SETTINGS
           </Text>
         </Pressable>
       </View>

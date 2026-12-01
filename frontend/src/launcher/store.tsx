@@ -5,11 +5,24 @@ import React, {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
-import { AppState, AppStateStatus, useColorScheme } from "react-native";
-import { AppEntry, DEFAULT_PRESETS, MAX_ALLOWED_APPS } from "./presets";
+import { AppState, useColorScheme } from "react-native";
+
+import {
+  consumePendingBreakState,
+  hasOverlayPermission,
+  isBreakOverlaySupported,
+  startNativeBreak,
+  stopNativeBreak,
+} from "@/src/utils/break-overlay";
+import {
+  AppEntry,
+  DEFAULT_PRESETS,
+  ESSENTIAL_IDS,
+  isEssential,
+  MAX_ALLOWED_APPS,
+} from "./presets";
 import { palette, Palette, ThemeMode } from "./theme";
 
 const STORAGE_KEY = "minimal-launcher/state/v2";
@@ -44,6 +57,10 @@ type PersistedState = {
   stats: Stats;
   activeFocus: ActiveSession;
   activeBreak: ActiveSession;
+  // Duration of the most recent break, so "restart" can reuse it.
+  lastBreakMinutes: number;
+  // True the moment a break timer runs out — drives the "break over" popup.
+  breakExpired: boolean;
 };
 
 const DEFAULT_STATE: PersistedState = {
@@ -59,6 +76,8 @@ const DEFAULT_STATE: PersistedState = {
   },
   activeFocus: null,
   activeBreak: null,
+  lastBreakMinutes: 5,
+  breakExpired: false,
 };
 
 type LauncherContextValue = {
@@ -74,7 +93,13 @@ type LauncherContextValue = {
   activeBreak: ActiveSession;
   focusRemainingMs: number;
   breakRemainingMs: number;
+  lastBreakMinutes: number;
+  breakExpired: boolean;
+  // Whether Fokus may currently draw over other apps. When false we fall back
+  // to the in-app break-over modal instead of the native overlay.
+  overlayGranted: boolean;
   maxAllowedApps: number;
+  selectedCount: number;
   toggleApp: (id: string) => { ok: boolean; reason?: string };
   incrementOpenCount: (id: string) => void;
   setThemeMode: (mode: Settings["themeMode"]) => void;
@@ -82,6 +107,9 @@ type LauncherContextValue = {
   stopFocus: () => void;
   startBreak: (minutes: number) => void;
   stopBreak: () => void;
+  restartBreak: () => void;
+  extendBreak: (minutes: number) => void;
+  dismissBreakExpiry: () => void;
   addReminder: (text: string) => void;
   removeReminder: (id: string) => void;
   resetStats: () => void;
@@ -95,6 +123,19 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(DEFAULT_STATE);
   const [hydrated, setHydrated] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [overlayGranted, setOverlayGranted] = useState(false);
+
+  // Track the "display over other apps" permission, refreshing whenever Fokus
+  // returns to the foreground (the user may grant/revoke it from Settings).
+  useEffect(() => {
+    if (!isBreakOverlaySupported) return;
+    const refresh = () => hasOverlayPermission().then(setOverlayGranted);
+    refresh();
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") refresh();
+    });
+    return () => sub.remove();
+  }, []);
 
   // Hydrate from AsyncStorage
   useEffect(() => {
@@ -108,7 +149,22 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
           const merged: AppEntry[] = [
             ...(parsed.apps ?? []),
             ...DEFAULT_PRESETS.filter((p) => !existingIds.has(p.id)),
-          ];
+          ].map((a, i) => {
+            const preset = DEFAULT_PRESETS.find((p) => p.id === a.id);
+            // Backfill packageName from current presets so upgrades pick up
+            // the reliable Android launch path.
+            const withPkg =
+              !a.packageName && preset?.packageName
+                ? { ...a, packageName: preset.packageName }
+                : a;
+            // Backfill selection order for apps enabled before this field
+            // existed, so their home order stays stable after upgrade.
+            return withPkg.enabled &&
+              !isEssential(withPkg.id) &&
+              withPkg.selectedAt == null
+              ? { ...withPkg, selectedAt: i + 1 }
+              : withPkg;
+          });
           setState({
             apps: merged,
             settings: { ...DEFAULT_STATE.settings, ...(parsed.settings ?? {}) },
@@ -116,6 +172,9 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
             stats: { ...DEFAULT_STATE.stats, ...(parsed.stats ?? {}) },
             activeFocus: parsed.activeFocus ?? null,
             activeBreak: parsed.activeBreak ?? null,
+            lastBreakMinutes:
+              parsed.lastBreakMinutes ?? DEFAULT_STATE.lastBreakMinutes,
+            breakExpired: false,
           });
         }
       } catch {
@@ -156,56 +215,92 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
           : s
       );
     }
-    const b = state.activeBreak;
-    if (b && now - b.startedAt >= b.durationMs) {
-      setState((s) =>
-        s.activeBreak
-          ? {
-              ...s,
-              activeBreak: null,
-              stats: {
-                ...s.stats,
-                breakTotalMs: s.stats.breakTotalMs + s.activeBreak.durationMs,
-              },
-            }
-          : s
-      );
+    // When the native overlay is available it owns break expiry (it runs even
+    // while Fokus is backgrounded and draws over other apps); JS only reconciles
+    // the result. On web / Expo Go we fall back to this in-app expiry.
+    if (!isBreakOverlaySupported) {
+      const b = state.activeBreak;
+      if (b && now - b.startedAt >= b.durationMs) {
+        setState((s) =>
+          s.activeBreak
+            ? {
+                ...s,
+                activeBreak: null,
+                breakExpired: true,
+                stats: {
+                  ...s.stats,
+                  breakTotalMs: s.stats.breakTotalMs + s.activeBreak.durationMs,
+                },
+              }
+            : s
+        );
+      }
     }
   }, [now, hydrated, state.activeFocus, state.activeBreak]);
 
-  // Screen-time + pickup tracking via AppState transitions
-  const foregroundSinceRef = useRef<number | null>(Date.now());
-  const lastAppStateRef = useRef<AppStateStatus>(AppState.currentState);
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (next) => {
-      const prev = lastAppStateRef.current;
-      const t = Date.now();
-      // Going to background: accumulate screen time
-      if (prev === "active" && next !== "active") {
-        if (foregroundSinceRef.current) {
-          const delta = t - foregroundSinceRef.current;
-          foregroundSinceRef.current = null;
-          if (delta > 0 && delta < 1000 * 60 * 60 * 6) {
-            // ignore implausibly long sessions (sleep / clock jumps)
-            setState((s) => ({
-              ...s,
-              stats: { ...s.stats, screenTimeMs: s.stats.screenTimeMs + delta },
-            }));
-          }
-        }
-      }
-      // Coming to foreground: start clock + increment pickup
-      if (prev !== "active" && next === "active") {
-        foregroundSinceRef.current = t;
-        setState((s) => ({
+  // Reconcile break state produced by the native overlay (restart / extend /
+  // done taken while in another app). Polled while a break is in play and on
+  // every return to the foreground.
+  const reconcileFromNative = useCallback(async () => {
+    const pending = await consumePendingBreakState();
+    if (!pending) return;
+    setState((s) => {
+      const finishedMs = s.activeBreak?.durationMs ?? 0;
+      if (pending.cleared) {
+        return {
           ...s,
-          stats: { ...s.stats, pickups: s.stats.pickups + 1 },
-        }));
+          activeBreak: null,
+          breakExpired: false,
+          stats: {
+            ...s.stats,
+            breakTotalMs: s.stats.breakTotalMs + finishedMs,
+          },
+        };
       }
-      lastAppStateRef.current = next;
+      if (pending.expiredOnly) {
+        return {
+          ...s,
+          activeBreak: null,
+          breakExpired: true,
+          lastBreakMinutes: pending.minutes,
+          stats: {
+            ...s.stats,
+            breakTotalMs: s.stats.breakTotalMs + finishedMs,
+          },
+        };
+      }
+      // Restarted / extended natively — adopt the new active break.
+      return {
+        ...s,
+        activeFocus: null,
+        breakExpired: false,
+        lastBreakMinutes: pending.minutes,
+        activeBreak: {
+          startedAt: pending.startedAt,
+          durationMs: pending.durationMs,
+        },
+        stats: {
+          ...s.stats,
+          breakTotalMs: s.stats.breakTotalMs + finishedMs,
+        },
+      };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isBreakOverlaySupported) return;
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") reconcileFromNative();
     });
     return () => sub.remove();
-  }, []);
+  }, [reconcileFromNative]);
+
+  useEffect(() => {
+    if (!isBreakOverlaySupported) return;
+    if (!state.activeBreak && !state.breakExpired) return;
+    const id = setInterval(reconcileFromNative, 1500);
+    return () => clearInterval(id);
+  }, [reconcileFromNative, state.activeBreak, state.breakExpired]);
 
   // Derived values
   const themeMode: ThemeMode = useMemo(() => {
@@ -217,8 +312,22 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
 
   const colors = palette[themeMode];
 
-  const enabledApps = useMemo(
-    () => state.apps.filter((a) => a.enabled),
+  // Home list = the 4 pinned essentials (always, in fixed order) followed by
+  // the user-selected apps in the order they were enabled.
+  const enabledApps = useMemo(() => {
+    const byId = new Map(state.apps.map((a) => [a.id, a]));
+    const pinned = ESSENTIAL_IDS.map((id) => byId.get(id)).filter(
+      (a): a is AppEntry => !!a
+    );
+    const selected = state.apps
+      .filter((a) => a.enabled && !isEssential(a.id))
+      .sort((x, y) => (x.selectedAt ?? 0) - (y.selectedAt ?? 0));
+    return [...pinned, ...selected];
+  }, [state.apps]);
+
+  // Count of user-selected (non-essential) apps — what the cap applies to.
+  const selectedCount = useMemo(
+    () => state.apps.filter((a) => a.enabled && !isEssential(a.id)).length,
     [state.apps]
   );
 
@@ -232,12 +341,17 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
   // Actions
   const toggleApp = useCallback(
     (id: string): { ok: boolean; reason?: string } => {
+      if (isEssential(id)) {
+        return { ok: false, reason: "ESSENTIAL APP — ALWAYS ON." };
+      }
       let result: { ok: boolean; reason?: string } = { ok: true };
       setState((s) => {
         const target = s.apps.find((a) => a.id === id);
         if (!target) return s;
         if (!target.enabled) {
-          const currentEnabled = s.apps.filter((a) => a.enabled).length;
+          const currentEnabled = s.apps.filter(
+            (a) => a.enabled && !isEssential(a.id)
+          ).length;
           if (currentEnabled >= MAX_ALLOWED_APPS) {
             result = {
               ok: false,
@@ -249,7 +363,13 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
         return {
           ...s,
           apps: s.apps.map((a) =>
-            a.id === id ? { ...a, enabled: !a.enabled } : a
+            a.id === id
+              ? {
+                  ...a,
+                  enabled: !a.enabled,
+                  selectedAt: !a.enabled ? Date.now() : undefined,
+                }
+              : a
           ),
         };
       });
@@ -272,14 +392,27 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const startFocus = useCallback((minutes: number) => {
-    setState((s) => ({
-      ...s,
-      activeBreak: null, // focus supersedes break
-      activeFocus: {
-        startedAt: Date.now(),
-        durationMs: minutes * 60_000,
-      },
-    }));
+    stopNativeBreak(); // focus supersedes any running break
+    setState((s) => {
+      // Fold in whatever time was already spent on a superseded break —
+      // otherwise navigating straight from an active break into Focus and
+      // starting a session silently drops that elapsed time from
+      // breakTotalMs (stopBreak() accounts for it; this path didn't).
+      const elapsedBreak = s.activeBreak ? Date.now() - s.activeBreak.startedAt : 0;
+      return {
+        ...s,
+        activeBreak: null, // focus supersedes break
+        breakExpired: false,
+        activeFocus: {
+          startedAt: Date.now(),
+          durationMs: minutes * 60_000,
+        },
+        stats: {
+          ...s.stats,
+          breakTotalMs: s.stats.breakTotalMs + Math.max(0, elapsedBreak),
+        },
+      };
+    });
   }, []);
 
   const stopFocus = useCallback(() => {
@@ -298,29 +431,76 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const startBreak = useCallback((minutes: number) => {
-    setState((s) => ({
-      ...s,
-      activeFocus: null,
-      activeBreak: {
-        startedAt: Date.now(),
-        durationMs: minutes * 60_000,
-      },
-    }));
+    const startedAt = Date.now();
+    const durationMs = minutes * 60_000;
+    startNativeBreak(startedAt + durationMs, minutes);
+    setState((s) => {
+      // See startFocus's comment — same gap, mirrored: a break started while
+      // a focus session is still running must fold its elapsed time into
+      // focusTotalMs before discarding it.
+      const elapsedFocus = s.activeFocus ? Date.now() - s.activeFocus.startedAt : 0;
+      return {
+        ...s,
+        activeFocus: null,
+        breakExpired: false,
+        lastBreakMinutes: minutes,
+        activeBreak: { startedAt, durationMs },
+        stats: {
+          ...s.stats,
+          focusTotalMs: s.stats.focusTotalMs + Math.max(0, elapsedFocus),
+        },
+      };
+    });
   }, []);
 
   const stopBreak = useCallback(() => {
+    stopNativeBreak();
     setState((s) => {
       if (!s.activeBreak) return s;
       const elapsed = Date.now() - s.activeBreak.startedAt;
       return {
         ...s,
         activeBreak: null,
+        breakExpired: false,
         stats: {
           ...s.stats,
           breakTotalMs: s.stats.breakTotalMs + Math.max(0, elapsed),
         },
       };
     });
+  }, []);
+
+  // Start a fresh break with the same duration as the last one.
+  const restartBreak = useCallback(() => {
+    setState((s) => {
+      const startedAt = Date.now();
+      const durationMs = s.lastBreakMinutes * 60_000;
+      startNativeBreak(startedAt + durationMs, s.lastBreakMinutes);
+      return {
+        ...s,
+        activeFocus: null,
+        breakExpired: false,
+        activeBreak: { startedAt, durationMs },
+      };
+    });
+  }, []);
+
+  // Add more minutes and run another break.
+  const extendBreak = useCallback((minutes: number) => {
+    const startedAt = Date.now();
+    const durationMs = minutes * 60_000;
+    startNativeBreak(startedAt + durationMs, minutes);
+    setState((s) => ({
+      ...s,
+      activeFocus: null,
+      breakExpired: false,
+      lastBreakMinutes: minutes,
+      activeBreak: { startedAt, durationMs },
+    }));
+  }, []);
+
+  const dismissBreakExpiry = useCallback(() => {
+    setState((s) => (s.breakExpired ? { ...s, breakExpired: false } : s));
   }, []);
 
   const addReminder = useCallback((text: string) => {
@@ -372,7 +552,11 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
     activeBreak: state.activeBreak,
     focusRemainingMs,
     breakRemainingMs,
+    lastBreakMinutes: state.lastBreakMinutes,
+    breakExpired: state.breakExpired,
+    overlayGranted,
     maxAllowedApps: MAX_ALLOWED_APPS,
+    selectedCount,
     toggleApp,
     incrementOpenCount,
     setThemeMode,
@@ -380,6 +564,9 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
     stopFocus,
     startBreak,
     stopBreak,
+    restartBreak,
+    extendBreak,
+    dismissBreakExpiry,
     addReminder,
     removeReminder,
     resetStats,

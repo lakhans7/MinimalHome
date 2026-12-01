@@ -19,6 +19,14 @@ expo-env.d.ts
 *.key
 *.mobileprovision
 
+# Release signing secrets -- NEVER commit these. debug.keystore is the
+# standard, public, non-secret Android debug key and is fine to keep
+# tracked; release.keystore and keystore.properties are the real ones.
+android/keystore.properties
+android/app/release.keystore
+*.keystore
+!**/debug.keystore
+
 # Metro
 .metro-health-check*
 

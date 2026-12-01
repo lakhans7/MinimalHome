@@ -1,7 +1,6 @@
-import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Animated,
   FlatList,
@@ -13,23 +12,19 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { DialPicker, HardButton } from "@/src/launcher/components";
+import { HardButton, WheelPicker } from "@/src/launcher/components";
 import { AppEntry } from "@/src/launcher/presets";
 import { formatCountdown, useLauncher } from "@/src/launcher/store";
 import { fonts, fontSize, spacing } from "@/src/launcher/theme";
+import {
+  DeviceApp,
+  getInstalledApps,
+  launchInstalledApp,
+} from "@/src/utils/installed-apps";
+import { openLauncherApp } from "@/src/utils/open-app";
 
 async function openApp(app: AppEntry) {
-  const targets = [app.scheme, app.fallback].filter(
-    (v): v is string => !!v && v.length > 0
-  );
-  for (const url of targets) {
-    try {
-      await Linking.openURL(url);
-      return;
-    } catch {
-      /* */
-    }
-  }
+  await openLauncherApp(app);
 }
 
 export default function BreakScreen() {
@@ -37,14 +32,29 @@ export default function BreakScreen() {
   const insets = useSafeAreaInsets();
   const {
     colors,
+    themeMode,
     activeBreak,
     breakRemainingMs,
     startBreak,
     stopBreak,
-    enabledApps,
+    apps,
     incrementOpenCount,
   } = useLauncher();
-  const [dialValue, setDialValue] = useState<number>(30);
+  const [dialValue, setDialValue] = useState<number>(5);
+
+  // Every app actually installed on the device. During a break the user gets
+  // unrestricted access to all of them. Falls back to the curated catalog when
+  // the native list is unavailable (web / Expo Go).
+  const [deviceApps, setDeviceApps] = useState<DeviceApp[] | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    getInstalledApps().then((list) => {
+      if (mounted) setDeviceApps(list);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Swipe-right reveals the allowed apps panel
   const [showApps, setShowApps] = useState(false);
@@ -93,7 +103,7 @@ export default function BreakScreen() {
           paddingHorizontal: spacing.xl,
         }}
       >
-        <StatusBar style={colors.surface === "#000000" ? "light" : "dark"} />
+        <StatusBar style={themeMode === "dark" ? "light" : "dark"} />
         <View style={styles.topBar}>
           <Text
             style={{
@@ -138,9 +148,11 @@ export default function BreakScreen() {
           Choose{"\n"}duration
         </Text>
         <View style={{ flex: 1, justifyContent: "center" }}>
-          <DialPicker
+          <WheelPicker
             testIDPrefix="break-dial"
-            options={[30, 60, 90]}
+            min={1}
+            max={30}
+            step={1}
             value={dialValue}
             onChange={setDialValue}
             colors={colors}
@@ -165,7 +177,7 @@ export default function BreakScreen() {
             textAlign: "center",
           }}
         >
-          DURING BREAK, SWIPE RIGHT TO ACCESS YOUR ALLOWED APPS.
+          DURING A BREAK, ALL YOUR APPS ARE UNLOCKED.
         </Text>
       </View>
     );
@@ -183,7 +195,7 @@ export default function BreakScreen() {
       }}
       {...panResponder.panHandlers}
     >
-      <StatusBar style={colors.surface === "#000000" ? "light" : "dark"} />
+      <StatusBar style={themeMode === "dark" ? "light" : "dark"} />
       <View style={[styles.topBar, { paddingHorizontal: spacing.xl }]}>
         <Text
           style={{
@@ -233,7 +245,7 @@ export default function BreakScreen() {
                 textTransform: "uppercase",
               }}
             >
-              Allowed apps
+              All apps
             </Text>
             <Pressable
               testID="break-apps-back"
@@ -265,45 +277,75 @@ export default function BreakScreen() {
           >
             BREAK ENDS IN {formatCountdown(breakRemainingMs)}
           </Text>
-          <FlatList
-            data={enabledApps}
-            keyExtractor={(i) => i.id}
-            showsVerticalScrollIndicator={false}
-            renderItem={({ item }) => (
-              <Pressable
-                testID={`break-app-${item.id}`}
-                onPress={() => onAppPress(item)}
-                style={({ pressed }) => ({
-                  paddingVertical: spacing.sm,
-                  opacity: pressed ? 0.5 : 1,
-                })}
-              >
+          {deviceApps && deviceApps.length > 0 ? (
+            <FlatList
+              data={deviceApps}
+              keyExtractor={(i) => i.packageName}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => (
+                <Pressable
+                  testID={`break-app-${item.packageName}`}
+                  onPress={() => launchInstalledApp(item.packageName)}
+                  style={({ pressed }) => ({
+                    paddingVertical: spacing.sm,
+                    opacity: pressed ? 0.5 : 1,
+                  })}
+                >
+                  <Text
+                    style={{
+                      fontFamily: fonts.display,
+                      fontSize: fontSize.xl,
+                      fontWeight: "800",
+                      color: colors.onSurface,
+                      textTransform: "lowercase",
+                    }}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              )}
+            />
+          ) : (
+            <FlatList
+              data={apps}
+              keyExtractor={(i) => i.id}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => (
+                <Pressable
+                  testID={`break-app-${item.id}`}
+                  onPress={() => onAppPress(item)}
+                  style={({ pressed }) => ({
+                    paddingVertical: spacing.sm,
+                    opacity: pressed ? 0.5 : 1,
+                  })}
+                >
+                  <Text
+                    style={{
+                      fontFamily: fonts.display,
+                      fontSize: fontSize.xl,
+                      fontWeight: "800",
+                      color: colors.onSurface,
+                      textTransform: "lowercase",
+                    }}
+                  >
+                    {item.name}
+                  </Text>
+                </Pressable>
+              )}
+              ListEmptyComponent={
                 <Text
                   style={{
-                    fontFamily: fonts.display,
-                    fontSize: fontSize.xl,
-                    fontWeight: "800",
-                    color: colors.onSurface,
-                    textTransform: "lowercase",
+                    fontFamily: fonts.mono,
+                    fontSize: fontSize.sm,
+                    letterSpacing: 2,
+                    color: colors.muted,
                   }}
                 >
-                  {item.name}
+                  NO APPS AVAILABLE.
                 </Text>
-              </Pressable>
-            )}
-            ListEmptyComponent={
-              <Text
-                style={{
-                  fontFamily: fonts.mono,
-                  fontSize: fontSize.sm,
-                  letterSpacing: 2,
-                  color: colors.muted,
-                }}
-              >
-                NO ALLOWED APPS. ADD THEM IN APPS.
-              </Text>
-            }
-          />
+              }
+            />
+          )}
         </View>
       ) : (
         <Animated.View
@@ -360,7 +402,7 @@ export default function BreakScreen() {
                 color: colors.onSurface,
               }}
             >
-              Swipe right →
+              All apps →
             </Text>
           </Pressable>
           <Text
@@ -373,7 +415,7 @@ export default function BreakScreen() {
               textAlign: "center",
             }}
           >
-            OR DRAG ANYWHERE TO ACCESS ALLOWED APPS
+            SWIPE RIGHT, OR DRAG ANYWHERE
           </Text>
         </Animated.View>
       )}

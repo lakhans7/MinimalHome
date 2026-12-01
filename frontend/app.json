@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Minimal Pro",
+    "name": "Fokus - Boost Your Productivity",
     "slug": "frontend",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "minimalpro",
@@ -14,7 +14,15 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#000000"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.QUERY_ALL_PACKAGES",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -32,10 +40,23 @@
           "backgroundColor": "#000000"
         }
       ],
-      "./plugins/with-home-launcher-intent.js"
+      "./plugins/with-home-launcher-intent.js",
+      "./plugins/with-black-wallpaper.js",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Show local weather on your lock screen."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "ff574ba3-3984-4dcd-a3cd-16caf090d0ea"
+      }
     }
   }
 }

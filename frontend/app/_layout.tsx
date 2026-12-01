@@ -5,6 +5,8 @@ import { LogBox, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
+import { BreakOverModal } from "@/src/launcher/break-over-modal";
+import { LauncherGate } from "@/src/launcher/launcher-gate";
 import { LauncherProvider, useLauncher } from "@/src/launcher/store";
 
 // Disable logbox errors etc so that users can see the app
@@ -21,13 +23,16 @@ function ThemedStack() {
   const { colors } = useLauncher();
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: colors.surface },
-          animation: "fade",
-        }}
-      />
+      <LauncherGate>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.surface },
+            animation: "fade",
+          }}
+        />
+        <BreakOverModal />
+      </LauncherGate>
     </View>
   );
 }
